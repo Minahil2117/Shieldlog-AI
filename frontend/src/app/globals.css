@@ -1,0 +1,55 @@
+@import "tailwindcss";
+
+:root {
+  --bg-page: #f8fafc;
+  --text-primary: #0f172a;
+}
+
+body {
+  background-color: var(--bg-page);
+  color: var(--text-primary);
+}
+
+/* Native <dialog> modal scroll containment & styling */
+dialog:modal {
+  overscroll-behavior: contain;
+  margin: auto;
+}
+
+dialog::backdrop {
+  background-color: rgba(15, 23, 42, 0.55);
+  backdrop-filter: blur(3px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Post-interaction validation styling */
+.field-input:user-invalid {
+  border-color: #dc2626;
+  background-color: #fef2f2;
+}
+
+.field-input:user-invalid + .field-error {
+  display: block;
+}
+
+.field-error {
+  display: none;
+}
+
+:where(a, button, input, select, textarea):focus-visible {
+  outline: 3px solid #6366f1;
+  outline-offset: 2px;
+}
+
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}

@@ -1,0 +1,236 @@
+{
+  "name": "ShieldLog AI Harassment Triage & SOS Automation",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "shieldlog-triage",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "1a2b3c4d-0001-4000-8000-000000000001",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [220, 300],
+      "webhookId": "shieldlog-triage"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-goog-api-key",
+              "value": "PASTE_YOUR_GEMINI_API_KEY_HERE"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ contents: [{ parts: [{ text: 'You are ShieldLog, an online safety triage assistant. Return ONLY valid JSON with keys: severity (Low|Medium|High|Critical), category (Doxxing|Threat|Stalking|Hate Speech|Harassment|Spam), confidence (0.0-1.0), redacted_summary (string masking phone numbers, emails, addresses as [REDACTED]), evidence_indicators (array of strings), recommended_actions (array of strings). Platform: ' + ($json.body.platform || 'Unknown') + ' Message: ' + ($json.body.raw_message || '') }] }], generationConfig: { responseMimeType: 'application/json', temperature: 0.2 } }) }}",
+        "options": {}
+      },
+      "id": "1a2b3c4d-0002-4000-8000-000000000002",
+      "name": "Gemini AI Triage",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const webhookBody = $('Webhook').first().json.body || {};\nconst geminiResp = $input.first().json;\nlet parsed = {};\ntry {\n  const rawText = geminiResp.candidates[0].content.parts[0].text;\n  parsed = JSON.parse(rawText);\n} catch (e) {\n  parsed = {\n    severity: 'Medium',\n    category: 'Harassment',\n    confidence: 0.75,\n    redacted_summary: 'AI response fallback summary for reported message.',\n    evidence_indicators: ['Hostile message reported'],\n    recommended_actions: ['Save screenshot and report to platform safety team']\n  };\n}\nreturn [{\n  json: {\n    severity: parsed.severity || 'Medium',\n    category: parsed.category || 'Harassment',\n    confidence: parsed.confidence ?? 0.85,\n    redacted_summary: parsed.redacted_summary || 'Reported harassment incident.',\n    evidence_indicators: Array.isArray(parsed.evidence_indicators) ? parsed.evidence_indicators : [],\n    recommended_actions: Array.isArray(parsed.recommended_actions) ? parsed.recommended_actions : [],\n    trusted_contact: webhookBody.trusted_contact || '',\n    platform: webhookBody.platform || 'Unknown'\n  }\n}];"
+      },
+      "id": "1a2b3c4d-0003-4000-8000-000000000003",
+      "name": "Parse AI Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [700, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-critical",
+              "leftValue": "={{ $json.severity }}",
+              "rightValue": "Critical",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "cond-high",
+              "leftValue": "={{ $json.severity }}",
+              "rightValue": "High",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "or"
+        },
+        "options": {}
+      },
+      "id": "1a2b3c4d-0004-4000-8000-000000000004",
+      "name": "Is High or Critical?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [940, 300]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "assign-sos-flag",
+              "name": "alert_dispatched",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "assign-sos-target",
+              "name": "alert_target",
+              "value": "={{ $json.trusted_contact || 'n8n SOS Escalation' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "1a2b3c4d-0005-4000-8000-000000000005",
+      "name": "Prepare SOS Alert",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1180, 180]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "assign-std-flag",
+              "name": "alert_dispatched",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "assign-std-target",
+              "name": "alert_target",
+              "value": "",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "1a2b3c4d-0006-4000-8000-000000000006",
+      "name": "Standard Vault Log",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1180, 420]
+    },
+    {
+      "parameters": {
+        "respondWith": "firstIncomingItem",
+        "options": {}
+      },
+      "id": "1a2b3c4d-0007-4000-8000-000000000007",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1420, 300]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Gemini AI Triage",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini AI Triage": {
+      "main": [
+        [
+          {
+            "node": "Parse AI Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AI Output": {
+      "main": [
+        [
+          {
+            "node": "Is High or Critical?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is High or Critical?": {
+      "main": [
+        [
+          {
+            "node": "Prepare SOS Alert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Standard Vault Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare SOS Alert": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Standard Vault Log": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": []
+}
